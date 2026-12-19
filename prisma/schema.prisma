@@ -1,0 +1,238 @@
+// Chess Academy database schema (PostgreSQL).
+// User/Session/Account/Verification/RateLimit follow Better Auth's core schema.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  sessions       Session[]
+  accounts       Account[]
+  profile        Profile?
+  games          Game[]
+  puzzleAttempts PuzzleAttempt[]
+  ratingEvents   RatingEvent[]
+  lessonProgress LessonProgress[]
+  subscription   Subscription?
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model RateLimit {
+  id          String @id @default(cuid())
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+
+  @@map("rate_limit")
+}
+
+model Profile {
+  userId        String  @id
+  user          User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName   String
+  locale        String  @default("he")
+  theme         String  @default("system")
+  // Training ratings (Glicko-2). Internal only, NOT Elo/FIDE/Chess.com/Lichess.
+  puzzleRating  Float   @default(1200)
+  puzzleRd      Float   @default(250)
+  puzzleVol     Float   @default(0.06)
+  botRating     Float   @default(1200)
+  botRd         Float   @default(250)
+  botVol        Float   @default(0.06)
+  updatedAt     DateTime @updatedAt
+}
+
+enum Color {
+  w
+  b
+}
+
+model Game {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  botLevel    Int
+  userColor   Color
+  startFen    String
+  result      String    // "1-0" | "0-1" | "1/2-1/2"
+  termination String    // checkmate | stalemate | resign | timeout | ...
+  pgn         String
+  timeControl String?   // e.g. "5+0", null = no clock
+  rated       Boolean   @default(true)
+  undoCount   Int       @default(0)
+  startedAt   DateTime
+  endedAt     DateTime  @default(now())
+  moves       Move[]
+
+  @@index([userId, endedAt])
+}
+
+model Move {
+  id             String  @id @default(cuid())
+  gameId         String
+  game           Game    @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  ply            Int
+  san            String
+  uci            String
+  fenAfter       String
+  evalCp         Int?
+  classification String?
+
+  @@unique([gameId, ply])
+}
+
+model Puzzle {
+  id             String   @id
+  fen            String
+  firstMove      String?  // optional opponent move played before the puzzle starts
+  lines          Json     // accepted solution lines (UCI)
+  anyMateWins    Boolean  @default(false)
+  themes         String[]
+  difficulty     Int
+  rating         Int
+  titleHe        String
+  goalHe         String
+  hintsHe        String[]
+  explanationHe  String
+  source         String
+  license        String
+  verifiedAt     DateTime?
+  verifiedBy     String?
+  attempts       PuzzleAttempt[]
+
+  @@index([difficulty])
+  @@index([themes], type: Gin)
+}
+
+model PuzzleAttempt {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  puzzleId     String
+  puzzle       Puzzle   @relation(fields: [puzzleId], references: [id], onDelete: Cascade)
+  moves        String[]
+  success      Boolean
+  hintsUsed    Int      @default(0)
+  durationMs   Int?
+  rated        Boolean  @default(false)
+  intervalDays Int?
+  nextReviewAt DateTime?
+  createdAt    DateTime @default(now())
+
+  @@index([userId, puzzleId])
+  @@index([userId, nextReviewAt])
+}
+
+model Lesson {
+  id       String  @id
+  track    String  // beginner | intermediate
+  order    Int
+  titleHe  String
+  content  Json
+  progress LessonProgress[]
+
+  @@index([track, order])
+}
+
+model LessonProgress {
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lessonId    String
+  lesson      Lesson    @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  status      String    @default("started")
+  score       Int?
+  completedAt DateTime?
+
+  @@id([userId, lessonId])
+}
+
+enum RatingKind {
+  PUZZLE
+  BOT
+}
+
+model RatingEvent {
+  id        String     @id @default(cuid())
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      RatingKind
+  before    Float
+  after     Float
+  delta     Float
+  sourceId  String     // puzzle id or game id
+  createdAt DateTime   @default(now())
+
+  @@index([userId, kind, createdAt])
+}
+
+// No real billing. The plan is a flag only.
+model Subscription {
+  userId    String    @id
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan      String    @default("FREE")
+  status    String    @default("active")
+  provider  String    @default("NONE")
+  startedAt DateTime  @default(now())
+  endsAt    DateTime?
+}

@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Profile" ALTER COLUMN "puzzleRd" SET DEFAULT 250,
+ALTER COLUMN "botRd" SET DEFAULT 250;
