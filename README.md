@@ -1,36 +1,81 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Chess Academy
 
-## Getting Started
+אפליקציית שחמט בעברית (RTL): משחק נגד רובוט ב-8 רמות, 20 תרגילים מקוריים ומאומתים, שמירת התקדמות ודירוג אימון פנימי.
 
-First, run the development server:
+> הדירוג באפליקציה הוא **דירוג אימון פנימי** (Glicko-2). הוא לא Elo, לא FIDE ולא דירוג של Chess.com או Lichess. גם רמות הרובוט לא כוילו מול שחקנים אמיתיים.
+
+## מה יש בגרסה הזו (שלב ב' – MVP)
+
+- **לוח מקורי**: לחיצה או גרירה (גם במגע), הדגשת מסעים חוקיים, מסע אחרון, שח, היפוך לוח, חלון הכתרה, ניווט מקלדת (חצים + Enter), הצרחה, הכאה דרך הילוכו, מט, פט, חזרה משולשת, חומר לא מספיק.
+- **משחק נגד רובוט**: 8 רמות, לבן/שחור/אקראי, שעון אופציונלי (5+0, 10+0, 15+10), ביטול מהלך, רמז בשני שלבים, כניעה, העלאה/הורדה של רמה, ניתוח לאחר משחק (אי-דיוק / טעות / טעות חמורה), יבוא FEN/PGN, ייצוא PGN/FEN.
+- **מנוע**: Stockfish 19 (WASM, תהליכון אחד) ב-Web Worker, עם מנוע גיבוי פשוט אם Stockfish לא נטען (מוצגת הודעה).
+- **20 תרגילים מקוריים**: מט ב-1/2/3, מזלג, ריתוק, שיפוד, התקפה כפולה, התקפה נחשפת, סיומים, הגנה ופתיחות. רמז הדרגתי, הסבר אחרי ניסיון, חזרה מרווחת, סינון לפי נושא, קושי ומצב.
+- **בדיקת פתרונות בצד שרת**: הפתרונות לא נשלחים לדפדפן לפני סוף הניסיון. משחקים נשמרים רק אחרי שהשרת שיחזר את כל המסעים ב-chess.js וחישב את התוצאה בעצמו.
+- **חשבונות**: הרשמה וכניסה (אימייל וסיסמה, Better Auth), איפוס סיסמה, ייצוא כל הנתונים ל-JSON, מחיקת חשבון. אורח שומר התקדמות בדפדפן בלבד.
+- **דירוג**: שני דירוגי אימון (תרגילים, משחק נגד רובוט), היסטוריה בגרף, אחוזי הצלחה, רצף ימי אימון.
+- **אבטחה**: rate limits (כניסה/הרשמה 5 לדקה, תרגילים 60 לדקה, משחקים 20 לדקה) שנשמרים ב-Postgres, אימות קלט ב-Zod, הרשאות לפי משתמש, סודות רק במשתני סביבה.
+
+## הרצה מקומית
+
+דרישות: Node.js 22+, ו-PostgreSQL 16 (או Docker).
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env              # ולמלא BETTER_AUTH_SECRET:  openssl rand -base64 32
+docker compose up -d              # Postgres מקומי (או DATABASE_URL משלכם)
+npm install                       # גם מייצר את Prisma Client ומעתיק את Stockfish ל-public/engine
+npx prisma migrate dev            # יוצר את הטבלאות
+npm run db:seed                   # מכניס את 20 התרגילים
+npm run dev                       # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+בפיתוח, מיילים לאיפוס סיסמה מודפסים ללוג של השרת. עם `RESEND_API_KEY` הם נשלחים באמת.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## בדיקות
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm test                 # Vitest: חוקים (מט, פט, מסע לא חוקי, הצרחה, en passant, הכתרה, שחזור PGN), תרגילים, דירוג, מנוע גיבוי
+npm run typecheck
+npm run lint
+npm run verify:puzzles   # אימות מלא של התרגילים ב-Stockfish בעומק 20 (כמה דקות)
+npm run build
+```
 
-## Learn More
+`verify:puzzles` בודק לכל תרגיל: FEN חוקי, כל מסע בפתרון חוקי, תרגילי מט מסתיימים במט בדיוק במספר המסעים (חיפוש ממצה למט ב-1 וב-2), ובכל תור של הפותר Stockfish מאשר שהמסע הוא הטוב ביותר ושאין מסע אחר שמשיג אותו דבר (פער של 150 סנטי-רגלי לפחות, או מט מהיר באותה מידה).
 
-To learn more about Next.js, take a look at the following resources:
+## פריסה ל-Vercel + Neon
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. ב-Vercel: **Add New → Project**, לבחור את המאגר `chess-academy`.
+2. בלשונית **Storage** של הפרויקט: **Connect Database → Neon**. זה מגדיר `DATABASE_URL` ו-`DATABASE_URL_UNPOOLED`.
+3. ב-**Settings → Environment Variables**: להוסיף `BETTER_AUTH_SECRET` (מחרוזת אקראית ארוכה).
+4. Deploy. הסקריפט `vercel-build` מריץ `prisma migrate deploy`, את ה-seed של התרגילים ואת `next build`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+אופציונלי: `RESEND_API_KEY` ו-`EMAIL_FROM` כדי שאיפוס סיסמה ישלח מייל אמיתי.
 
-## Deploy on Vercel
+## מבנה
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```
+src/app/                 עמודים (בית, play, puzzles, profile, login, register, about) ו-API
+src/components/Board.tsx הלוח המקורי
+src/lib/chess/           עטיפות chess.js, בדיקת פתרון תרגילים, אימות חוקים לתרגילים
+src/lib/engine/          Stockfish ב-Worker, מנוע גיבוי, הגדרות 8 הרמות
+src/lib/rating/          Glicko-2 וחזרה מרווחת
+src/lib/server/          Prisma, Better Auth, rate limit, שירותים
+src/data/puzzles.ts      20 התרגילים (מקור האמת)
+prisma/                  סכימה, migrations, seed
+scripts/                 אימות תרגילים, העתקת המנוע
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## חסרונות ומגבלות ידועות
+
+- **הרובוט רץ בדפדפן**, ולכן שחקן יכול תאורטית לרמות (למשל לשנות את המנוע). בגלל זה דירוג הרובוט הוא דירוג אימון בלבד. התוצאה עצמה מחושבת בשרת מהמסעים.
+- **השעון בצד לקוח בלבד**: השרת מקבל "נגמר הזמן" רק כהפסד של המשתמש.
+- **רמות הרובוט וערכי הדירוג ההתחלתיים** (400 + 200 × רמה) הם הערכה, וצריך לכייל אותם במשחקי בוט נגד בוט.
+- **התקדמות אורח** נשמרת ב-localStorage ולא עוברת אוטומטית לחשבון אחרי הרשמה.
+- **אין אימות מייל** בהרשמה (שימוש בין חברים). אפשר להפעיל ב-Better Auth אחרי שמגדירים ספק מייל.
+- **אנגלית** עדיין לא קיימת; כל הממשק בעברית.
+- **כלי השחמט** הם סמלי Unicode, ולכן המראה משתנה מעט בין מערכות הפעלה.
+- **שיעורים, המלצות מבוססות טעויות ודוחות מורחבים** מתוכננים לשלב ג' (ראו PLAN.md). טבלאות Lesson ו-LessonProgress כבר קיימות בסכימה.
+
+## מסחור (בעתיד)
+
+כרגע לשימוש אישי ובין חברים. מודל אפשרי: חינם עם תוכנית בסיסית, ו-Premium לניתוח מתקדם ותרגול מותאם. טבלת `Subscription` קיימת כדגל בלבד, **בלי שום גבייה**. לפני מסחור צריך: ספק תשלומים, הגדרות מס, ובדיקה משפטית של רישיון GPL של Stockfish (ראו THIRD_PARTY_LICENSES.md).
